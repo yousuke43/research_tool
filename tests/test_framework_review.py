@@ -317,3 +317,43 @@ class TestSpecOrder(unittest.TestCase):
             ("10_ホテル_あり", "05:00"), ("10_ホテル_あり", "01:00"),  # 同じ仕様は新しい版が上
             ("manual", "03:00"),
         ])
+
+
+class TestUserStop(Base):
+    def test_stop_sends_no_new_requests(self):
+        """生成中に「停止」→ 送信済みの応答は保存し、残りのバッチ・未開始の仕様は送らない."""
+        worker_box = {}
+
+        def responder(model, prompt):
+            if not tcf.is_extract(prompt) and "stopped" not in worker_box:
+                worker_box["stopped"] = True
+                worker_box["worker"].request_stop()  # 最初の生成リクエストの途中で停止
+            return tcf.TestFrameworkPipeline.responder(None, model, prompt)
+
+        client = tcf.FakeClient(responder)
+        worker = BatchWorker(
+            client=client, sources=self.sources, extraction_model="m/x", generation_models=["m/a"],
+            max_parallel_specs=1, mode=MODE_FULL,
+            options=pipeline.RunOptions(method=METHOD_COMMON_FRAMEWORK, reuse_cached_results=False,
+                                        framework_batch_size=2),  # 1モデルで複数バッチになる
+        )
+        worker_box["worker"] = worker
+        finished, failed = [], []
+        worker.finished.connect(lambda items: finished.extend(items))
+        worker.file_failed.connect(lambda label, msg: failed.append((label, msg)))
+        worker.run()
+        QCoreApplication.processEvents()
+
+        # 送ったのは: 1件目の抽出 + 停止を押したときに送信済みだった生成バッチ 1 回だけ
+        self.assertEqual(len(client.calls), 2)
+        self.assertTrue(tcf.is_extract(client.calls[0][1]))
+        self.assertEqual(len(finished), 1)  # 1件目は途中までの結果を保存
+        result = finished[0].results[0]
+        self.assertEqual(result.error_kind, "skipped")
+        self.assertIn("ユーザーが停止", result.error)
+        self.assertEqual(len([b for b in result.batches if b["raw_response"]]), 1)
+        self.assertIn("ユーザーが停止", finished[0].aborted_reason)
+
+        summary = json.loads((worker.batch_dir / "batch_summary.json").read_text(encoding="utf-8"))
+        self.assertEqual([s["status"] for s in summary["specs"]], ["partial_stopped_by_user", "skipped_by_user"])
+        self.assertIn("ユーザーが停止", summary["aborted_reason"])

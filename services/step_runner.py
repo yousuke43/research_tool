@@ -10,7 +10,7 @@ import threading
 import time
 
 from models.experiment import METHOD_COMMON_FRAMEWORK, GenerationResult
-from services import extraction_service, framework_generation_service, generation_service, result_cache
+from services import extraction_service, framework_generation_service, generation_service, result_cache, stop_signal
 from services.dt_framework import CommonFramework
 from services.framework_generation_service import (
     ERROR_KIND_API,
@@ -20,7 +20,7 @@ from services.framework_generation_service import (
 from services.openrouter_client import ChatResult, KeyLimitError, OpenRouterClient
 from utils.file_manager import load_prompt, render_prompt
 
-SKIPPED_MESSAGE = "APIキーの利用上限に達したため実行を中止しました (未実行)"
+SKIPPED_MESSAGE = stop_signal.KEY_LIMIT_SKIPPED
 
 
 def _chat_from_cache(cached: dict) -> ChatResult:
@@ -74,10 +74,10 @@ def run_extraction(
     return chat_result, elapsed, False
 
 
-def _skipped(model_id: str, model_name: str, method: str) -> GenerationResult:
+def _skipped(model_id: str, model_name: str, method: str, stop_event=None) -> GenerationResult:
     return GenerationResult(
         model_id=model_id, model_name=model_name, method=method,
-        error=SKIPPED_MESSAGE, error_kind=ERROR_KIND_SKIPPED,
+        error=stop_signal.skipped_message(stop_event), error_kind=ERROR_KIND_SKIPPED,
     )
 
 
@@ -93,7 +93,7 @@ def run_generation(
 ) -> GenerationResult:
     """従来方式: Decision Table を1モデル分生成する. 例外はここで受け止め、結果オブジェクトに包む."""
     if stop_event is not None and stop_event.is_set():
-        return _skipped(model_id, model_name, "conventional")
+        return _skipped(model_id, model_name, "conventional", stop_event)
 
     started = time.perf_counter()
     try:
@@ -152,7 +152,7 @@ def run_framework_generation(
 ) -> GenerationResult:
     """新方式: 共通DT枠組みの動作結果を1モデル分補完する. 例外は結果オブジェクトに包む."""
     if stop_event is not None and stop_event.is_set():
-        return _skipped(model_id, model_name, METHOD_COMMON_FRAMEWORK)
+        return _skipped(model_id, model_name, METHOD_COMMON_FRAMEWORK, stop_event)
 
     started = time.perf_counter()
     try:

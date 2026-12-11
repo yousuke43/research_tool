@@ -29,7 +29,7 @@ from services.dt_framework import (
     NOT_APPLICABLE,
     CommonFramework,
     is_not_applicable,
-    normalize_action_value,
+    type_matches,
     validate_fill_response,
 )
 
@@ -189,7 +189,7 @@ def compare_fills(framework: CommonFramework, fills: list[ModelFill]) -> Framewo
             ]
             values = {f.key: f.values[rule.rule_id][action.name] for f in present}
             mismatch = tuple(
-                f.key for f, value in zip(present, raw) if normalize_action_value(action, value)[1] is not None
+                f.key for f, value in zip(present, raw) if not type_matches(action, value)
             )
             action_results.append(ActionComparison(action.name, classify_values(raw), values, mismatch))
         category = max((a.category for a in action_results), key=_SEVERITY.__getitem__, default=CATEGORY_FAILED)

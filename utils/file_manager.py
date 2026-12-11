@@ -187,6 +187,14 @@ def save_experiment(experiment: Experiment, parent_dir: Path | None = None) -> P
         export_records(out_dir, [(record, str(out_dir))])
     except Exception:  # noqa: BLE001
         pass
+    # アプリを起動せずにブラウザで見られる比較結果 (comparison.html)
+    try:
+        from services import comparison_report
+
+        title = f"比較結果 - {record.get('source_name') or out_dir.name}"
+        comparison_report.write_report(out_dir / comparison_report.REPORT_FILE, [(record, str(out_dir))], title)
+    except Exception:  # noqa: BLE001
+        pass
     return out_dir
 
 

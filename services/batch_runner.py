@@ -28,7 +28,7 @@ from PySide6.QtCore import QObject, Signal
 
 from models.experiment import Experiment
 from models.spec_source import SpecSource
-from services import framework_store, pipeline
+from services import framework_store, pipeline, stop_signal
 from services.openrouter_client import OpenRouterClient
 from services.pipeline import RunOptions
 from utils import file_manager
@@ -69,8 +69,8 @@ class BatchWorker(QObject):
         self.options = options or RunOptions()
         self.mode = mode if self.options.method == "common_framework" else MODE_FULL
         self._saved_frameworks: list = []
-        # API キー上限超過で立つ。立ったら新しいリクエストを送らない (仕様・モデル・バッチすべて)
-        self.stop_event = threading.Event()
+        # API キー上限超過、またはユーザーの「停止」で立つ。立ったら新しいリクエストを送らない (仕様・モデル・バッチすべて)
+        self.stop_event = stop_signal.StopSignal()
         self.abort_reason = ""
         self._status: dict[int, tuple[str, str]] = {}  # index -> (状態, エラー)
         self.max_parallel_specs = max(1, min(MAX_PARALLEL_SPECS, int(max_parallel_specs)))
@@ -86,8 +86,12 @@ class BatchWorker(QObject):
         return self.names.get(model_id, model_id)
 
     def request_stop(self) -> None:
-        """まだ始まっていない仕様は実行しない (処理中の仕様は最後まで行う)."""
+        """新しい API リクエストを送らない (未開始の仕様・未送信のモデル・バッチをすべて止める).
+
+        送信済みのリクエストは取り消せないので、その応答は待って保存する。
+        """
         self._stop_requested = True
+        self.stop_event.set(stop_signal.KIND_USER)
 
     # ------------------------------------------------------------------
     def run(self) -> None:
@@ -111,7 +115,7 @@ class BatchWorker(QObject):
             self._saved_frameworks = framework_store.list_records()
 
         def process(index: int, source: SpecSource) -> None:
-            if self.stop_event.is_set():
+            if self.stop_event.is_set() and not stop_signal.stopped_by_user(self.stop_event):
                 self._status[index] = ("skipped_key_limit", pipeline.KEY_LIMIT_ABORT_MESSAGE)
                 self.file_failed.emit(source.label, "未実行 (APIキー上限超過のため一括実行を停止しました)")
                 return
@@ -176,7 +180,7 @@ class BatchWorker(QObject):
                     self.progress.emit(f"[エラー] 想定外のエラー: {exc}")
 
         if self.stop_event.is_set():
-            self.abort_reason = pipeline.KEY_LIMIT_ABORT_MESSAGE
+            self.abort_reason = stop_signal.abort_message(self.stop_event)
             self.progress.emit(
                 f"[停止] {self.abort_reason}。成功した結果は保存済みです。"
                 "再実行すると成功済みの処理はスキップされます (再利用が有効な場合)。"
@@ -233,6 +237,18 @@ class BatchWorker(QObject):
             export_records(self.batch_dir, [(e.to_dict(), e.output_dir) for e in experiments])
         except Exception as exc:  # noqa: BLE001
             self.progress.emit(f"[警告] 集計 CSV を保存できませんでした: {exc}")
+        # 全仕様分の比較結果をブラウザで見られる HTML 1つにまとめる
+        if experiments:
+            try:
+                from services import comparison_report
+
+                comparison_report.write_report(
+                    self.batch_dir / comparison_report.REPORT_FILE,
+                    [(e.to_dict(), e.output_dir) for e in sorted(experiments, key=lambda e: e.source_name)],
+                    f"比較結果 - {self.batch_dir.name}",
+                )
+            except Exception as exc:  # noqa: BLE001
+                self.progress.emit(f"[警告] 比較結果の HTML を保存できませんでした: {exc}")
 
     # ------------------------------------------------------------------
     def _create_framework(self, source: SpecSource, requirements: str, index: int, total: int):
@@ -252,6 +268,10 @@ class BatchWorker(QObject):
                 stop_event=self.stop_event,
             )
         except pipeline.ExtractionFailed as exc:
+            if exc.stopped_by_user:
+                self._status[index] = ("skipped_by_user", str(exc))
+                self.file_failed.emit(source.label, "未実行 (ユーザーが停止しました)")
+                return None
             self._status[index] = ("key_limit" if exc.key_limit else "extraction_failed", str(exc))
             if exc.key_limit:
                 self.progress.emit(f"{prefix}: [停止] {pipeline.KEY_LIMIT_ABORT_MESSAGE}")
@@ -288,6 +308,10 @@ class BatchWorker(QObject):
                 saved_framework=saved,
             )
         except pipeline.ExtractionFailed as exc:
+            if exc.stopped_by_user:
+                self._status[index] = ("skipped_by_user", str(exc))
+                self.file_failed.emit(source.label, "未実行 (ユーザーが停止しました)")
+                return None
             status = "key_limit" if exc.key_limit else "extraction_failed"
             self._status[index] = (status, str(exc))
             if exc.key_limit:
@@ -296,7 +320,8 @@ class BatchWorker(QObject):
             return None
 
         if experiment.aborted_reason:
-            self._status[index] = ("partial_key_limit", experiment.aborted_reason)
+            by_user = stop_signal.stopped_by_user(self.stop_event)
+            self._status[index] = ("partial_stopped_by_user" if by_user else "partial_key_limit", experiment.aborted_reason)
         elif experiment.framework_status == "too_many_conditions":
             self._status[index] = ("too_many_conditions", experiment.framework_error)
         elif experiment.framework_status == "invalid_items":

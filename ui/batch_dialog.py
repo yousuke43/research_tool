@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
 
 from models.experiment import Experiment
 from models.spec_source import SpecSource
-from services import framework_store
+from services import framework_store, stop_signal
 from services.batch_runner import (
     DEFAULT_PARALLEL_SPECS,
     MAX_PARALLEL_SPECS,
@@ -173,11 +173,20 @@ class BatchDialog(QDialog):
         self.run_button = QPushButton("実行")
         self.run_button.setMinimumHeight(32)
         self.run_button.clicked.connect(self._on_run)
+        self.stop_button = QPushButton("停止")
+        self.stop_button.setMinimumHeight(32)
+        self.stop_button.setEnabled(False)
+        self.stop_button.setToolTip(
+            "新しいリクエストを送らないようにします (未開始の仕様・まだ送っていないモデルやバッチ)。\n"
+            "送信済みのリクエストは取り消せないため、その応答は待って保存します (トークンも消費されます)。"
+        )
+        self.stop_button.clicked.connect(self._on_stop)
         self.close_button = QPushButton("閉じる")
         self.close_button.clicked.connect(self.close)
 
         bottom_buttons = QHBoxLayout()
         bottom_buttons.addWidget(self.run_button)
+        bottom_buttons.addWidget(self.stop_button)
         bottom_buttons.addStretch(1)
         bottom_buttons.addWidget(self.close_button)
 
@@ -342,6 +351,7 @@ class BatchDialog(QDialog):
         self.progress_bar.setRange(0, len(sources))
         self.progress_bar.setValue(0)
         self.run_button.setEnabled(False)
+        self.stop_button.setEnabled(True)
         self.refresh_button.setEnabled(False)
         self.parallel_spin.setEnabled(False)
         self.method_combo.setEnabled(False)
@@ -426,6 +436,11 @@ class BatchDialog(QDialog):
 
     def _on_batch_finished(self, experiments: list) -> None:
         reason = self._worker.abort_reason if self._worker is not None else ""
+        by_user = self._worker is not None and stop_signal.stopped_by_user(self._worker.stop_event)
+        if reason and by_user:
+            self._set_status(f"停止 ({len(experiments)} / {self.progress_bar.maximum()} 件保存)")
+            self._log("一括実行を停止しました (ユーザーの停止)。送信済みだったリクエストの結果は保存済みです")
+            return
         if reason:
             self._set_status(f"停止 ({len(experiments)} / {self.progress_bar.maximum()} 件保存): {reason}")
             self._log("一括実行を停止しました (APIキー上限超過)")
@@ -455,11 +470,22 @@ class BatchDialog(QDialog):
             self._thread.deleteLater()
             self._thread = None
         self.run_button.setEnabled(True)
+        self.stop_button.setEnabled(False)
+        self.stop_button.setText("停止")
         self.refresh_button.setEnabled(True)
         self.parallel_spin.setEnabled(True)
         self.method_combo.setEnabled(True)
         self.reuse_check.setEnabled(True)
         self._on_method_or_mode_changed()
+
+    def _on_stop(self) -> None:
+        if self._worker is None:
+            return
+        self._worker.request_stop()
+        self.stop_button.setEnabled(False)
+        self.stop_button.setText("停止中...")
+        self._set_status("停止中: 送信済みのリクエストの応答を待っています...")
+        self._log("停止を受け付けました。新しいリクエストは送りません (送信済みの応答を待って保存します)")
 
     # ------------------------------------------------------------------ 終了
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt のシグネチャ)

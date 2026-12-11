@@ -14,6 +14,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QComboBox,
     QDialog,
     QHBoxLayout,
@@ -55,6 +56,8 @@ class HistoryDialog(QDialog):
     # ------------------------------------------------------------------ UI
     def _build_ui(self) -> None:
         self.run_list = QListWidget()
+        # Ctrl / Shift で複数選択できる (HTML 書き出し用)。表示するのはカーソルのある1件
+        self.run_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.run_list.currentItemChanged.connect(self._on_selection_changed)
 
         self.refresh_button = QPushButton("一覧を更新")
@@ -68,6 +71,12 @@ class HistoryDialog(QDialog):
             "rule_results.csv: 仕様×ルール×モデル×動作ごとの値と判定 (ロング形式)"
         )
         self.export_button.clicked.connect(self._export_csv)
+        self.html_button = QPushButton("選択した結果の比較をHTMLで書き出す")
+        self.html_button.setToolTip(
+            "一覧で選択した実行結果 (Ctrl / Shift で複数選択) の比較表を、ブラウザで開ける HTML 1ファイルに書き出します。\n"
+            "アプリを起動しなくても見られます。保存先: outputs/exports/comparison_<日時>.html"
+        )
+        self.html_button.clicked.connect(self._export_html)
 
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("仕様名・番号・テーマ・モデル・フォルダ名で絞り込み")
@@ -90,6 +99,7 @@ class HistoryDialog(QDialog):
         left_box.addLayout(filter_row)
         left_box.addWidget(self.run_list, 1)
         left_box.addLayout(left_buttons)
+        left_box.addWidget(self.html_button)
         left_box.addWidget(self.export_button)
         left_widget = QWidget()
         left_widget.setLayout(left_box)
@@ -188,6 +198,43 @@ class HistoryDialog(QDialog):
             self, "CSV 書き出し",
             f"{len(records)} 件の実行結果を書き出しました。\n{dest}\n"
             f"summary.csv: {n_summary} 行 / rule_results.csv: {n_rules} 行\n\nフォルダを開きますか?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes,
+        )
+        if answer == QMessageBox.Yes:
+            self._open_path(dest)
+
+    def _selected_runs(self) -> list[dict]:
+        """一覧で選択されている実行結果 (一覧の並び順)。絞り込みで隠れたものは含めない."""
+        return [
+            self.run_list.item(i).data(Qt.UserRole)
+            for i in range(self.run_list.count())
+            if self.run_list.item(i).isSelected() and not self.run_list.item(i).isHidden()
+        ]
+
+    def _export_html(self) -> None:
+        from datetime import datetime
+
+        from services import comparison_report
+
+        runs = self._selected_runs()
+        if not runs:
+            QMessageBox.information(self, "HTML 書き出し", "一覧から実行結果を選択してください (Ctrl / Shift で複数選択)。")
+            return
+        records = []
+        for run in runs:
+            try:
+                records.append((file_manager.load_experiment_record(run["dir"]), run["dir"]))
+            except (OSError, ValueError):
+                continue
+        dest = file_manager.OUTPUTS_DIR / "exports" / f"comparison_{datetime.now().strftime('%Y%m%d_%H%M%S')}.html"
+        try:
+            comparison_report.write_report(dest, records, f"比較結果 ({len(records)} 件)")
+        except OSError as exc:
+            QMessageBox.warning(self, "HTML 書き出し", f"書き出せませんでした: {exc}")
+            return
+        answer = QMessageBox.question(
+            self, "HTML 書き出し",
+            f"{len(records)} 件の比較結果を書き出しました。\n{dest}\n\nブラウザで開きますか?",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes,
         )
         if answer == QMessageBox.Yes:

@@ -551,60 +551,77 @@ def _nfkc(text: str) -> str:
     return unicodedata.normalize("NFKC", text).strip()
 
 
+# 「適用不可」と同じ意味として扱う表記 (プロンプトで短い記号を指定した場合など)
+NOT_APPLICABLE_ALIASES = frozenset({NOT_APPLICABLE, "不"})
+
+
 def is_not_applicable(value: Any) -> bool:
-    return isinstance(value, str) and _nfkc(value) == NOT_APPLICABLE
+    return isinstance(value, str) and _nfkc(value) in NOT_APPLICABLE_ALIASES
 
 
-def normalize_action_value(action: ActionItem, value: Any) -> tuple[Any, str | None, str | None]:
-    """(正規化した値, エラー, 警告) を返す. エラーがあれば値は使わない."""
-    if value is None:
-        return None, "値が null です", None
-    if is_not_applicable(value):
-        return NOT_APPLICABLE, None, None
-
+def _normalize_typed(action: ActionItem, value: Any) -> tuple[Any, str | None] | None:
+    """型に合う値なら (正規化した値, 警告) を返す. 合わなければ None."""
     if action.type == TYPE_ACTION:
         if isinstance(value, bool):
-            return (ACTION_DO if value else ACTION_DONT), None, f"真偽値 {value} を {'X' if value else '-'} として扱いました"
+            return (ACTION_DO if value else ACTION_DONT), f"真偽値 {value} を {'X' if value else '-'} として扱いました"
         if isinstance(value, str):
             text = _nfkc(value)
             if text.upper() == ACTION_DO:
-                return ACTION_DO, None, None
+                return ACTION_DO, None
             if text in ("-", "ー", "−", "―", "‐"):
-                return ACTION_DONT, None, None
-        return None, f"action 型には X / - / {NOT_APPLICABLE} のみ使えます (値: {value!r})", None
-
+                return ACTION_DONT, None
+        return None
     vt = action.value_type
     if isinstance(value, bool):
-        return None, f"{vt} 型に真偽値が返されました (値: {value!r})", None
+        return None
     if vt == "int":
         if isinstance(value, int):
-            return value, None, None
-        if isinstance(value, float):
-            if value.is_integer():
-                return int(value), None, None
-            return None, f"int 型に小数が返されました (値: {value!r})", None
+            return value, None
+        if isinstance(value, float) and value.is_integer():
+            return int(value), None
         if isinstance(value, str):
             text = _nfkc(value).replace(",", "")
             if _INT_STR_RE.match(text):
-                return int(text), None, f"文字列 {value!r} を整数に変換しました"
-        return None, f"int 型ではありません (値: {value!r})", None
+                return int(text), f"文字列 {value!r} を整数に変換しました"
+        return None
     if vt == "float":
         if isinstance(value, (int, float)):
-            return value, None, None
+            return value, None
         if isinstance(value, str):
             text = _nfkc(value).replace(",", "")
             if _FLOAT_STR_RE.match(text):
-                number = float(text)
-                return number, None, f"文字列 {value!r} を数値に変換しました"
-        return None, f"float 型ではありません (値: {value!r})", None
+                return float(text), f"文字列 {value!r} を数値に変換しました"
+        return None
     # string
     if isinstance(value, str):
-        if not value.strip():
-            return None, "空文字が返されました", None
-        return value.strip(), None, None
+        return value.strip(), None
     if isinstance(value, (int, float)):
-        return str(value), None, f"数値 {value!r} を文字列として扱いました"
-    return None, f"string 型ではありません (値: {value!r})", None
+        return str(value), f"数値 {value!r} を文字列として扱いました"
+    return None
+
+
+def type_matches(action: ActionItem, value: Any) -> bool:
+    """動作項目の型 (valueType / X・-) に合う値か. 「適用不可」は常に合うものとする."""
+    return is_not_applicable(value) or _normalize_typed(action, value) is not None
+
+
+def normalize_action_value(action: ActionItem, value: Any) -> tuple[Any, str | None, str | None]:
+    """(正規化した値, エラー, 警告) を返す. エラーがあれば値は使わない.
+
+    型の確認はしない: 型に合わない値 (int 型の項目に "0.9P" など) も、返ってきたまま使い警告だけ残す。
+    エラーにするのは値が無い場合 (null・空文字) だけ。
+    """
+    if value is None:
+        return None, "値が null です", None
+    if isinstance(value, str) and not value.strip():
+        return None, "空文字が返されました", None
+    if is_not_applicable(value):
+        return NOT_APPLICABLE, None, None
+    typed = _normalize_typed(action, value)
+    if typed is not None:
+        return typed[0], None, typed[1]
+    kind = "X / -" if action.type == TYPE_ACTION else f"{action.value_type} 型"
+    return (value.strip() if isinstance(value, str) else value), None, f"{kind}と合わない値をそのまま使いました (値: {value!r})"
 
 
 def validate_fill_data(
@@ -655,14 +672,9 @@ def validate_fill_data(
                 report.errors.append(f"{rule_id}: 動作項目「{name}」がありません。")
                 continue
             value, error, warning = normalize_action_value(action, actions[name])
-            if error:
+            if error:  # 値が無い (null・空文字) 場合だけ。型が合わない値は警告にとどめて使う
                 report.errors.append(f"{rule_id}「{name}」: {error}")
-                returned = actions[name]
-                if returned is None or (isinstance(returned, str) and not returned.strip()):
-                    continue
-                # 型が合わない値 (int 型の項目に "0.9P" など) も、比較には返ってきたまま使う
-                # (モデルは「形式不正」のまま。比較画面・CSV では型不一致として印を付ける)
-                value = returned.strip() if isinstance(returned, str) else returned
+                continue
             if warning:
                 report.warnings.append(f"{rule_id}「{name}」: {warning}")
             normalized[name] = value

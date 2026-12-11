@@ -109,6 +109,14 @@ class MainWindow(QMainWindow):
         self.run_button.setMinimumHeight(36)
         self.run_button.setMinimumWidth(140)
         self.run_button.clicked.connect(self._on_run)
+        self.stop_button = QPushButton("停止")
+        self.stop_button.setMinimumHeight(36)
+        self.stop_button.setEnabled(False)
+        self.stop_button.setToolTip(
+            "新しいリクエストを送らないようにします。送信済みのリクエストは取り消せないため、\n"
+            "その応答は待って保存します (トークンも消費されます)。"
+        )
+        self.stop_button.clicked.connect(self._on_stop)
 
         # 生成方式の選択 (従来方式 / 新方式)。選択は settings.json に保存する
         self.method_combo = QComboBox()
@@ -134,6 +142,7 @@ class MainWindow(QMainWindow):
         run_bar.addWidget(QLabel("生成方式:"))
         run_bar.addWidget(self.method_combo)
         run_bar.addWidget(self.run_button)
+        run_bar.addWidget(self.stop_button)
         run_bar.addWidget(self.status_label, 1)
         run_bar.addWidget(self.progress_bar)
 
@@ -352,6 +361,7 @@ class MainWindow(QMainWindow):
         self._show_placeholder()
         options = RunOptions.from_settings(self.settings, method=self.method_combo.currentData())
         self.run_button.setEnabled(False)
+        self.stop_button.setEnabled(True)
         self.settings_button.setEnabled(False)
         self.method_combo.setEnabled(False)
         self.progress_bar.setRange(0, 0)  # 不定 (処理中)
@@ -379,6 +389,15 @@ class MainWindow(QMainWindow):
         self._run_worker.failed.connect(self._run_thread.quit)
         self._run_thread.finished.connect(self._on_run_thread_finished)
         self._run_thread.start()
+
+    def _on_stop(self) -> None:
+        if self._run_worker is None:
+            return
+        self._run_worker.request_stop()
+        self.stop_button.setEnabled(False)
+        self.stop_button.setText("停止中...")
+        self._set_status("停止中: 送信済みのリクエストの応答を待っています...")
+        self._log("停止を受け付けました。新しいリクエストは送りません (送信済みの応答を待って保存します)")
 
     def _on_progress(self, message: str) -> None:
         self._set_status(message)
@@ -416,6 +435,8 @@ class MainWindow(QMainWindow):
         self.progress_bar.setRange(0, 1)
         self.progress_bar.setValue(1)
         self.run_button.setEnabled(True)
+        self.stop_button.setEnabled(False)
+        self.stop_button.setText("停止")
         self.settings_button.setEnabled(True)
         self.method_combo.setEnabled(True)
 

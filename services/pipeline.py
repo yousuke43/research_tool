@@ -30,6 +30,7 @@ from services import (
     framework_store,
     generation_service,
     step_runner,
+    stop_signal,
 )
 from services.framework_comparison import compare_fills, fills_from_records
 from services.framework_generation_service import ERROR_KIND_KEY_LIMIT, ERROR_KIND_SKIPPED
@@ -41,7 +42,7 @@ from utils.version import get_tool_version
 
 MAX_PARALLEL = 4  # 1つの仕様の中で同時に生成するモデル数
 
-KEY_LIMIT_ABORT_MESSAGE = "APIキーの利用上限 (または残高不足) に達したため、新しいリクエストの送信を停止しました"
+KEY_LIMIT_ABORT_MESSAGE = stop_signal.KEY_LIMIT_ABORT_MESSAGE
 
 
 @dataclass
@@ -78,9 +79,10 @@ class RunOptions:
 
 
 class ExtractionFailed(Exception):
-    def __init__(self, message: str, key_limit: bool = False) -> None:
+    def __init__(self, message: str, key_limit: bool = False, stopped_by_user: bool = False) -> None:
         super().__init__(message)
         self.key_limit = key_limit
+        self.stopped_by_user = stopped_by_user
 
 
 def _prompt_snapshot(names: list[str]) -> dict:
@@ -109,7 +111,10 @@ def _extract(
 ) -> dict:
     """抽出を1回行い、結果を dict で返す. 失敗時は ExtractionFailed."""
     if stop_event.is_set():
-        raise ExtractionFailed(KEY_LIMIT_ABORT_MESSAGE + " (未実行)", key_limit=True)
+        by_user = stop_signal.stopped_by_user(stop_event)
+        raise ExtractionFailed(
+            stop_signal.abort_message(stop_event) + " (未実行)", key_limit=not by_user, stopped_by_user=by_user
+        )
     try:
         chat, elapsed, reused = step_runner.run_extraction(
             client, model_id, requirements,
@@ -269,7 +274,7 @@ def execute(
             )
 
     # 3. 各生成モデルで並列に生成
-    _generate_all(experiment, generation_models, name_of, job, progress)
+    _generate_all(experiment, generation_models, name_of, job, progress, stop_event)
 
     if options.method == METHOD_COMMON_FRAMEWORK and experiment.framework:
         fw = dt_framework.CommonFramework.from_dict(experiment.framework)
@@ -314,6 +319,7 @@ def _generate_all(
     name_of: Callable[[str], str],
     job: Callable[[str], GenerationResult],
     progress: Callable[[str], None],
+    stop_event: threading.Event | None = None,
 ) -> None:
     results: dict[str, GenerationResult] = {}
     workers = max(1, min(MAX_PARALLEL, len(generation_models)))
@@ -329,7 +335,7 @@ def _generate_all(
                 note = " (保存済みの成功結果を再利用)" if result.reused_from_cache else f" ({result.elapsed_sec:.1f}秒)"
                 progress(f"生成完了: {result.model_name}{note}")
             elif result.error_kind == ERROR_KIND_SKIPPED:
-                progress(f"未実行: {result.model_name} (APIキー上限超過のため中止)")
+                progress(f"未実行: {result.model_name} ({result.error})")
             else:
                 progress(f"生成失敗: {result.model_name} - {result.error.splitlines()[0] if result.error else ''}")
                 if result.error_kind == ERROR_KIND_KEY_LIMIT:
@@ -337,4 +343,4 @@ def _generate_all(
 
     experiment.results = [results[m] for m in generation_models if m in results]
     if any(r.error_kind in (ERROR_KIND_KEY_LIMIT, ERROR_KIND_SKIPPED) for r in experiment.results):
-        experiment.aborted_reason = KEY_LIMIT_ABORT_MESSAGE
+        experiment.aborted_reason = stop_signal.abort_message(stop_event)

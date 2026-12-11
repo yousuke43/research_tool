@@ -229,19 +229,32 @@ class TestInvalidJson(unittest.TestCase):
         broken[3] = {"rule_id": broken[3]["rule_id"], "actions": {"最終料金": 1, "割引額": 2}}
         self.check(broken, "未定義の動作項目")
 
-    def test_wrong_type(self):
-        broken = [dict(r) for r in self.ok_results]
-        broken[4] = {"rule_id": broken[4]["rule_id"], "actions": {"最終料金": 4500.5}}
-        self.check(broken, "int")
-        broken[4] = {"rule_id": broken[4]["rule_id"], "actions": {"最終料金": True}}
-        self.check(broken, "真偽値")
+    def test_wrong_type_is_only_a_warning(self):
+        """型の確認はしない: 型に合わない値もそのまま使い、警告だけ残す."""
+        for value in (4500.5, True, "不明", "0.9P"):
+            broken = [dict(r) for r in self.ok_results]
+            rid = broken[4]["rule_id"]
+            broken[4] = {"rule_id": rid, "actions": {"最終料金": value}}
+            report = validate_fill_response(self.fw, json.dumps({"results": broken}, ensure_ascii=False))
+            self.assertTrue(report.ok, report.errors)
+            self.assertEqual(report.values[rid]["最終料金"], value)
+            self.assertTrue(any("合わない値をそのまま使いました" in w for w in report.warnings))
 
-    def test_invalid_value(self):
+    def test_not_applicable_aliases(self):
         broken = [dict(r) for r in self.ok_results]
-        broken[4] = {"rule_id": broken[4]["rule_id"], "actions": {"最終料金": "不明"}}
-        self.check(broken, "int 型ではありません")
+        rid = broken[4]["rule_id"]
+        broken[4] = {"rule_id": rid, "actions": {"最終料金": "不"}}
+        report = validate_fill_response(self.fw, json.dumps({"results": broken}, ensure_ascii=False))
+        self.assertTrue(report.ok)
+        self.assertEqual(report.values[rid]["最終料金"], dt_framework.NOT_APPLICABLE)
+        self.assertEqual(report.warnings, [])
+
+    def test_missing_value(self):
+        broken = [dict(r) for r in self.ok_results]
         broken[4] = {"rule_id": broken[4]["rule_id"], "actions": {"最終料金": None}}
         self.check(broken, "null")
+        broken[4] = {"rule_id": broken[4]["rule_id"], "actions": {"最終料金": "  "}}
+        self.check(broken, "空文字")
 
     def test_unparsable_json(self):
         report = validate_fill_response(self.fw, '{"results": [ {"rule_id": "R1", ')
@@ -261,8 +274,11 @@ class TestInvalidJson(unittest.TestCase):
         fw = build_framework(items)
         good = {"results": [{"rule_id": "R1", "actions": {"通知する": "X"}}, {"rule_id": "R2", "actions": {"通知する": "-"}}]}
         self.assertTrue(dt_framework.validate_fill_data(fw, good).ok)
-        bad = {"results": [{"rule_id": "R1", "actions": {"通知する": "する"}}, {"rule_id": "R2", "actions": {"通知する": "-"}}]}
-        self.assertFalse(dt_framework.validate_fill_data(fw, bad).ok)
+        other = {"results": [{"rule_id": "R1", "actions": {"通知する": "する"}}, {"rule_id": "R2", "actions": {"通知する": "-"}}]}
+        report = dt_framework.validate_fill_data(fw, other)
+        self.assertTrue(report.ok)  # X / - 以外も警告だけで使う
+        self.assertEqual(report.values["R1"]["通知する"], "する")
+        self.assertTrue(report.warnings)
 
     def test_invalid_output_is_not_treated_as_success(self):
         """形式不正のモデルは error になり、Markdown DT (content) を持たない."""

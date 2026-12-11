@@ -19,7 +19,7 @@ import threading
 from PySide6.QtCore import QObject, Signal
 
 from models.experiment import Experiment
-from services import pipeline
+from services import pipeline, stop_signal
 from services.openrouter_client import OpenRouterClient
 from services.pipeline import MAX_PARALLEL, RunOptions  # noqa: F401 (MAX_PARALLEL は互換のため再公開)
 from utils import file_manager
@@ -46,7 +46,11 @@ class ExperimentWorker(QObject):
         self.generation_models = list(generation_models)
         self.names = names or {}
         self.options = options or RunOptions()
-        self.stop_event = threading.Event()
+        self.stop_event = stop_signal.StopSignal()
+
+    def request_stop(self) -> None:
+        """新しい API リクエストを送らない (送信済みの応答は待って保存する)."""
+        self.stop_event.set(stop_signal.KIND_USER)
 
     def _name(self, model_id: str) -> str:
         return self.names.get(model_id, model_id)

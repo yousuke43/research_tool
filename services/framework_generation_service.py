@@ -15,7 +15,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from services import dt_framework, result_cache, token_usage
+from services import dt_framework, result_cache, stop_signal, token_usage
 from services.dt_framework import CommonFramework, FrameworkRule
 from services.openrouter_client import KeyLimitError, OpenRouterClient, OpenRouterError
 from utils.file_manager import load_prompt, render_prompt
@@ -119,7 +119,7 @@ def fill_framework(
         record = BatchRecord(index=index, rule_ids=[r.rule_id for r in rules])
         outcome.batches.append(record)
         if stop_event is not None and stop_event.is_set():
-            record.api_error = "APIキーの利用上限に達したため実行を中止しました"
+            record.api_error = stop_signal.skipped_message(stop_event)
             outcome.error, outcome.error_kind = record.api_error, ERROR_KIND_SKIPPED
             return outcome
 

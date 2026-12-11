@@ -1,0 +1,999 @@
+{
+  "started_at": "2026-12-10T13:11:04",
+  "finished_at": "2026-12-10T13:11:30",
+  "source_name": "01_テーマパーク_変数追加版_あり",
+  "source_path": "C:\\Users\\yousu\\research\\tool\\tool\\data\\ビジネスルール記述まとめ.xlsx",
+  "source_meta": {
+    "excel_file": "ビジネスルール記述まとめ.xlsx",
+    "sheet": "Sheet2",
+    "row": 4,
+    "番号": "1",
+    "区分": "変数追加版　ルール間の記述追加",
+    "テーマ": "テーマパーク",
+    "解釈揺れ": "あり",
+    "揺れの内容": "併用可否と適用順序"
+  },
+  "requirements": "通常入場料金を5000円とする。 テーマパークは通常2〜5人程度で来ることが多いがそこに対象をしぼりたくないため1人の場合と10人以上の場合に割引をかける。また通常のテーマパークはゆっくり午後から行く人の方が多いと考えられるので朝早くからいる人にも割引をつける。以下がその内容である BR1：1人で来た場合15%引きとする BR2：10人以上で来た場合20%引きとする BR3：午前9時までに来場した場合10%引きとする BR4：来場した団体が全員学生のとき BR1〜BR3までの処理を控えた金額から500円引きとする",
+  "extraction_model": "openai/gpt-6-luna",
+  "extraction_model_name": "OpenAI: GPT-6 Luna",
+  "extraction_elapsed_sec": 5.28,
+  "extraction_prompt_tokens": 933,
+  "extraction_completion_tokens": 420,
+  "extraction_total_tokens": 1353,
+  "decision_items": "{\n  \"conditions\": [\n    \"来場人数が1人である\",\n    \"来場人数が10人以上である\",\n    \"来場した団体が全員学生である\",\n    \"午前9時までに来場した\"\n  ],\n  \"actions\": [\n    {\n      \"name\": \"最終料金\",\n      \"type\": \"value\",\n      \"valueType\": \"int\"\n    }\n  ]\n}",
+  "decision_items_file": "decision_items__openai_gpt-6-luna.txt",
+  "extraction_reasoning_tokens": 323,
+  "extraction_reused_from_cache": false,
+  "generation_method": "common_framework",
+  "generation_settings": {
+    "method": "common_framework",
+    "extraction_max_tokens": 0,
+    "conventional_max_tokens": 0,
+    "framework_max_tokens": 32000,
+    "framework_max_conditions": 6,
+    "framework_batch_size": 64,
+    "reuse_cached_results": true,
+    "framework_method": "common_dt_framework",
+    "framework_version": "1.0",
+    "framework_strategy": "full_combination",
+    "excluded_count": 0
+  },
+  "prompts": {
+    "extract": "あなたは、要求仕様からデシジョンテーブルに必要な項目を抽出する専門家です。\n\n入力された要求仕様を読み、デシジョンテーブルの「条件部」と「動作部」に使用する項目を抽出してください。\n\n### 要求仕様\n\n{requirements}\n\n### 条件部\n\n* 条件として判定に使用される内容を抽出してください。\n* デシジョンテーブルの条件記述部にそのまま使用できる表現にしてください。\n* 条件の意味を変更したり、要求仕様にない条件を追加したりしないでください。\n\n### 動作部\n\n動作部の項目は、次の2種類に分類してください。\n\n#### value\n\n最終料金、最終得点、処理結果、状態など、最終的な値を出力するものです。\n\n`type` を `\"value\"` とし、`valueType` に次のいずれかを指定してください。\n\n* `\"int\"`：整数\n* `\"float\"`：小数を含む数値\n* `\"string\"`：文字列や状態名\n\n最終的な値が存在する場合は、その最終結果のみを動作部として抽出してください。\n割引の適用、加算、減算、条件を満たすかなど、最終値を求める途中の処理は動作部として抽出しないでください。\n\n例：\n\n要求仕様：\n「会員の場合は料金を10%割引する。クーポンを利用する場合は500円引きし、最終料金を算出する。」\n\nこの場合、\n\n* 「会員である」\n* 「クーポンを利用する」\n\nは条件です。\n\n「10%割引する」「500円引きする」は最終料金を求める途中の処理なので、動作部には抽出しません。\n\n動作部には、\n\n```json\n{\n  \"name\": \"最終料金\",\n  \"type\": \"value\",\n  \"valueType\": \"int\"\n}\n```\n\nを抽出します。\n\n#### action\n\n承認する、通知する、処理を実行するなど、動作の実行有無そのものが結果となるものです。\n\n`type` を `\"action\"` としてください。\nこの項目は後段のデシジョンテーブルで `X / -` により表現されます。\n\n例：\n\n要求仕様：\n「申請額が10万円以上の場合は上長承認を行う。それ以外の場合は通常承認を行う。」\n\nこの場合、\n\n* 「申請額が10万円以上である」\n\nは条件です。\n\n「上長承認を行う」「通常承認を行う」は、実行するかどうか自体が結果なので、\n\n```json\n{\n  \"name\": \"上長承認を行う\",\n  \"type\": \"action\"\n}\n```\n\n```json\n{\n  \"name\": \"通常承認を行う\",\n  \"type\": \"action\"\n}\n```\n\nとして抽出します。\n\n### 出力形式\n\n以下のJSON形式のみを出力してください。\n\n```json\n{\n  \"conditions\": [\n    \"条件1\",\n    \"条件2\"\n  ],\n  \"actions\": [\n    {\n      \"name\": \"動作または最終結果\",\n      \"type\": \"value\",\n      \"valueType\": \"int\"\n    }\n  ]\n}\n```\n\n`type` が `\"action\"` の場合、`valueType` は出力しないでください。\n",
+    "generate_framework": "あなたは、要求仕様をもとにデシジョンテーブルの動作結果を判断する専門家です。\n\nデシジョンテーブルの条件部（条件項目と各ルールの条件組合せ）はすでに確定しています。\nあなたの役割は、各ルールの条件組合せに対して、要求仕様に基づき動作結果を決定することです。\n\n### Requirements\n\n{requirements}\n\n### Extracted decision items\n\n{decision_items}\n\n### 共通デシジョンテーブルの条件組合せ\n\n各ルールの条件の値は次のとおりです。`Y` はその条件が成立する、`N` は成立しないことを表します。\n\n{rule_table}\n\n### 判断の手順\n\n1. `Requirements` の全文を読み、仕様全体の内容を把握する。\n2. 各ルールについて、示された条件組合せ（Y / N）と要求仕様に基づき、各動作項目の結果を判断する。\n3. 計算が必要な場合は、条件に応じて適用される処理を特定し、要求仕様に従って最終結果を算出する。値が確定していない変数が含まれる場合は、変数を用いた計算式を作成する。\n4. すべてのルールについて、指定された動作項目の結果を出力する。\n\n### 守ること\n\n- 示されたすべてのルールIDについて、結果を1件ずつ出力してください。ルールIDを省略・追加・重複させないでください。\n- 条件項目・条件組合せを変更、追加、削除しないでください。\n- 動作項目を変更、追加、削除しないでください。動作項目名は `Extracted decision items` の `name` をそのまま使ってください。\n- 各ルールは、示された条件組合せに基づいて独立して判断してください。\n- 原則として、各ルールの動作結果を決定してください。ただし、条件同士が明らかに矛盾し、論理的に同時成立しない組合せの場合に限り、動作項目にJSONの文字列 `\"不\"` を出力してください。\n- 例：「来場人数が1人である」と「来場人数が10人以上である」が同時にYになる場合。\n- 仕様の記述不足や変数の値が未確定であることを理由に `\"不\"` を出力しないでください。\n- `type: \"value\"` の動作項目は、次の規則で最終結果値を出力してください。\n  - `int`：JSON の整数（例: 3750）\n  - `float`：JSON の数値（例: 1.5）\n  - `string`：JSON の文字列\n  - ただし、`int` または `float` でも、値が確定していない変数を含む場合は、計算式をJSONの文字列として出力してください（例: `\"基本料金 * (1 - 割引率)\"`）。\n- 変数名は要求仕様に記載されたものをそのまま使用し、勝手に変更したり、値を仮定したりしないでください。\n- 値が確定している数値は計算し、可能な限り計算式を整理してください。\n- `type: \"action\"` の動作項目は、実行する場合は `\"X\"`、実行しない場合は `\"-\"` を出力してください。\n- 複数の計算処理が適用される場合は、要求仕様に記載された適用条件、計算順序、優先順位を考慮して最終結果を算出してください。\n- 仕様の記述不足によって複数の解釈が可能な場合も、最も妥当と判断する解釈を1つ選択して結果を出力してください。\n- 記述不足を理由に、動作結果を省略したり、`null` を出力したりしないでください。\n- 途中の計算過程や説明は出力しないでください。\n\n### 出力形式\n\n次の形式の JSON のみを出力してください。JSON 以外の文章、説明、前置き、後書きは出力しないでください。\n\n{output_example}"
+  },
+  "framework_status": "ok",
+  "framework_error": "",
+  "framework": {
+    "method": "common_dt_framework",
+    "version": "1.0",
+    "strategy": "full_combination",
+    "conditions": [
+      {
+        "id": "C1",
+        "text": "来場人数が1人である"
+      },
+      {
+        "id": "C2",
+        "text": "来場人数が10人以上である"
+      },
+      {
+        "id": "C3",
+        "text": "来場した団体が全員学生である"
+      },
+      {
+        "id": "C4",
+        "text": "午前9時までに来場した"
+      }
+    ],
+    "actions": [
+      {
+        "name": "最終料金",
+        "type": "value",
+        "valueType": "int"
+      }
+    ],
+    "rule_count": 16,
+    "total_combinations": 16,
+    "excluded_count": 0,
+    "rules": [
+      {
+        "rule_id": "R1",
+        "conditions": {
+          "C1": "Y",
+          "C2": "Y",
+          "C3": "Y",
+          "C4": "Y"
+        }
+      },
+      {
+        "rule_id": "R2",
+        "conditions": {
+          "C1": "Y",
+          "C2": "Y",
+          "C3": "Y",
+          "C4": "N"
+        }
+      },
+      {
+        "rule_id": "R3",
+        "conditions": {
+          "C1": "Y",
+          "C2": "Y",
+          "C3": "N",
+          "C4": "Y"
+        }
+      },
+      {
+        "rule_id": "R4",
+        "conditions": {
+          "C1": "Y",
+          "C2": "Y",
+          "C3": "N",
+          "C4": "N"
+        }
+      },
+      {
+        "rule_id": "R5",
+        "conditions": {
+          "C1": "Y",
+          "C2": "N",
+          "C3": "Y",
+          "C4": "Y"
+        }
+      },
+      {
+        "rule_id": "R6",
+        "conditions": {
+          "C1": "Y",
+          "C2": "N",
+          "C3": "Y",
+          "C4": "N"
+        }
+      },
+      {
+        "rule_id": "R7",
+        "conditions": {
+          "C1": "Y",
+          "C2": "N",
+          "C3": "N",
+          "C4": "Y"
+        }
+      },
+      {
+        "rule_id": "R8",
+        "conditions": {
+          "C1": "Y",
+          "C2": "N",
+          "C3": "N",
+          "C4": "N"
+        }
+      },
+      {
+        "rule_id": "R9",
+        "conditions": {
+          "C1": "N",
+          "C2": "Y",
+          "C3": "Y",
+          "C4": "Y"
+        }
+      },
+      {
+        "rule_id": "R10",
+        "conditions": {
+          "C1": "N",
+          "C2": "Y",
+          "C3": "Y",
+          "C4": "N"
+        }
+      },
+      {
+        "rule_id": "R11",
+        "conditions": {
+          "C1": "N",
+          "C2": "Y",
+          "C3": "N",
+          "C4": "Y"
+        }
+      },
+      {
+        "rule_id": "R12",
+        "conditions": {
+          "C1": "N",
+          "C2": "Y",
+          "C3": "N",
+          "C4": "N"
+        }
+      },
+      {
+        "rule_id": "R13",
+        "conditions": {
+          "C1": "N",
+          "C2": "N",
+          "C3": "Y",
+          "C4": "Y"
+        }
+      },
+      {
+        "rule_id": "R14",
+        "conditions": {
+          "C1": "N",
+          "C2": "N",
+          "C3": "Y",
+          "C4": "N"
+        }
+      },
+      {
+        "rule_id": "R15",
+        "conditions": {
+          "C1": "N",
+          "C2": "N",
+          "C3": "N",
+          "C4": "Y"
+        }
+      },
+      {
+        "rule_id": "R16",
+        "conditions": {
+          "C1": "N",
+          "C2": "N",
+          "C3": "N",
+          "C4": "N"
+        }
+      }
+    ],
+    "exclusions": [],
+    "excluded_rules": []
+  },
+  "framework_comparison": {
+    "model_keys": [
+      "anthropic/claude-sonnet-5.5",
+      "google/gemini-3.8-flash",
+      "openai/gpt-6.1-terra"
+    ],
+    "failed_models": [],
+    "partial_models": [],
+    "counts": {
+      "exact": 12,
+      "semantic": 0,
+      "value_mismatch": 4,
+      "applicability_mismatch": 0,
+      "failed": 0,
+      "excluded": 0
+    },
+    "rules": [
+      {
+        "rule_id": "R1",
+        "category": "exact",
+        "actions": {
+          "最終料金": {
+            "category": "exact",
+            "values": {
+              "anthropic/claude-sonnet-5.5": "適用不可",
+              "google/gemini-3.8-flash": "適用不可",
+              "openai/gpt-6.1-terra": "適用不可"
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R2",
+        "category": "exact",
+        "actions": {
+          "最終料金": {
+            "category": "exact",
+            "values": {
+              "anthropic/claude-sonnet-5.5": "適用不可",
+              "google/gemini-3.8-flash": "適用不可",
+              "openai/gpt-6.1-terra": "適用不可"
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R3",
+        "category": "exact",
+        "actions": {
+          "最終料金": {
+            "category": "exact",
+            "values": {
+              "anthropic/claude-sonnet-5.5": "適用不可",
+              "google/gemini-3.8-flash": "適用不可",
+              "openai/gpt-6.1-terra": "適用不可"
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R4",
+        "category": "exact",
+        "actions": {
+          "最終料金": {
+            "category": "exact",
+            "values": {
+              "anthropic/claude-sonnet-5.5": "適用不可",
+              "google/gemini-3.8-flash": "適用不可",
+              "openai/gpt-6.1-terra": "適用不可"
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R5",
+        "category": "value_mismatch",
+        "actions": {
+          "最終料金": {
+            "category": "value_mismatch",
+            "values": {
+              "anthropic/claude-sonnet-5.5": 3325,
+              "google/gemini-3.8-flash": 3250,
+              "openai/gpt-6.1-terra": 3325
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R6",
+        "category": "exact",
+        "actions": {
+          "最終料金": {
+            "category": "exact",
+            "values": {
+              "anthropic/claude-sonnet-5.5": 3750,
+              "google/gemini-3.8-flash": 3750,
+              "openai/gpt-6.1-terra": 3750
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R7",
+        "category": "value_mismatch",
+        "actions": {
+          "最終料金": {
+            "category": "value_mismatch",
+            "values": {
+              "anthropic/claude-sonnet-5.5": 3825,
+              "google/gemini-3.8-flash": 3750,
+              "openai/gpt-6.1-terra": 3825
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R8",
+        "category": "exact",
+        "actions": {
+          "最終料金": {
+            "category": "exact",
+            "values": {
+              "anthropic/claude-sonnet-5.5": 4250,
+              "google/gemini-3.8-flash": 4250,
+              "openai/gpt-6.1-terra": 4250
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R9",
+        "category": "value_mismatch",
+        "actions": {
+          "最終料金": {
+            "category": "value_mismatch",
+            "values": {
+              "anthropic/claude-sonnet-5.5": 3100,
+              "google/gemini-3.8-flash": 3000,
+              "openai/gpt-6.1-terra": 3100
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R10",
+        "category": "exact",
+        "actions": {
+          "最終料金": {
+            "category": "exact",
+            "values": {
+              "anthropic/claude-sonnet-5.5": 3500,
+              "google/gemini-3.8-flash": 3500,
+              "openai/gpt-6.1-terra": 3500
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R11",
+        "category": "value_mismatch",
+        "actions": {
+          "最終料金": {
+            "category": "value_mismatch",
+            "values": {
+              "anthropic/claude-sonnet-5.5": 3600,
+              "google/gemini-3.8-flash": 3500,
+              "openai/gpt-6.1-terra": 3600
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R12",
+        "category": "exact",
+        "actions": {
+          "最終料金": {
+            "category": "exact",
+            "values": {
+              "anthropic/claude-sonnet-5.5": 4000,
+              "google/gemini-3.8-flash": 4000,
+              "openai/gpt-6.1-terra": 4000
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R13",
+        "category": "exact",
+        "actions": {
+          "最終料金": {
+            "category": "exact",
+            "values": {
+              "anthropic/claude-sonnet-5.5": 4000,
+              "google/gemini-3.8-flash": 4000,
+              "openai/gpt-6.1-terra": 4000
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R14",
+        "category": "exact",
+        "actions": {
+          "最終料金": {
+            "category": "exact",
+            "values": {
+              "anthropic/claude-sonnet-5.5": 4500,
+              "google/gemini-3.8-flash": 4500,
+              "openai/gpt-6.1-terra": 4500
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R15",
+        "category": "exact",
+        "actions": {
+          "最終料金": {
+            "category": "exact",
+            "values": {
+              "anthropic/claude-sonnet-5.5": 4500,
+              "google/gemini-3.8-flash": 4500,
+              "openai/gpt-6.1-terra": 4500
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      },
+      {
+        "rule_id": "R16",
+        "category": "exact",
+        "actions": {
+          "最終料金": {
+            "category": "exact",
+            "values": {
+              "anthropic/claude-sonnet-5.5": 5000,
+              "google/gemini-3.8-flash": 5000,
+              "openai/gpt-6.1-terra": 5000
+            },
+            "type_mismatch": []
+          }
+        },
+        "failed_models": []
+      }
+    ],
+    "excluded_rules": []
+  },
+  "aborted_reason": "",
+  "framework_source": {
+    "framework_id": "20261124_130024_1d3125",
+    "file": "C:\\Users\\yousu\\research\\tool\\tool\\frameworks\\01_テーマパーク_変数追加版_あり\\20261124_130024_1d3125.json",
+    "created_at": "2026-11-24T13:00:24",
+    "status": "approved",
+    "approved_at": "2026-11-24T13:00:27",
+    "note": "",
+    "edited": true,
+    "parent_id": "20261120_144906_c8b62a",
+    "exclusions": [],
+    "excluded_count": 0,
+    "total_combinations": 16,
+    "requirements_sha256": "07451dc90a3b8ea6acb0c638603415594299380fbacff12f7c515dce7f7ec647",
+    "extraction_model": "openai/gpt-6-luna",
+    "requirements_changed": true
+  },
+  "tool_version": {
+    "commit": "87b00a89046daf90028346280656164a132d2de8",
+    "dirty": true,
+    "python": "3.13.12"
+  },
+  "generation_models": [
+    "anthropic/claude-sonnet-5.5",
+    "google/gemini-3.8-flash",
+    "openai/gpt-6.1-terra"
+  ],
+  "results": [
+    {
+      "model_id": "anthropic/claude-sonnet-5.5",
+      "model_name": "Anthropic: Claude Sonnet 5.5",
+      "method": "common_framework",
+      "status": "ok",
+      "error_kind": "",
+      "elapsed_sec": 7.18,
+      "prompt_tokens": 2089,
+      "completion_tokens": 906,
+      "total_tokens": 2995,
+      "reasoning_tokens": 427,
+      "finish_reason": "stop",
+      "reused_from_cache": false,
+      "output_file": "anthropic_claude-sonnet-5.5.md",
+      "content": "| 区分 | 記述 | R1 | R2 | R3 | R4 | R5 | R6 | R7 | R8 | R9 | R10 | R11 | R12 | R13 | R14 | R15 | R16 |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| 条件部 | 来場人数が1人である | Y | Y | Y | Y | Y | Y | Y | Y | N | N | N | N | N | N | N | N |\n| 条件部 | 来場人数が10人以上である | Y | Y | Y | Y | N | N | N | N | Y | Y | Y | Y | N | N | N | N |\n| 条件部 | 来場した団体が全員学生である | Y | Y | N | N | Y | Y | N | N | Y | Y | N | N | Y | Y | N | N |\n| 条件部 | 午前9時までに来場した | Y | N | Y | N | Y | N | Y | N | Y | N | Y | N | Y | N | Y | N |\n| 動作部 | 最終料金 | 適用不可 | 適用不可 | 適用不可 | 適用不可 | 3325 | 3750 | 3825 | 4250 | 3100 | 3500 | 3600 | 4000 | 4000 | 4500 | 4500 | 5000 |\n",
+      "error": "",
+      "raw_response": "{\n  \"results\": [\n    {\"rule_id\": \"R1\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R2\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R3\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R4\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R5\", \"actions\": {\"最終料金\": 3325}},\n    {\"rule_id\": \"R6\", \"actions\": {\"最終料金\": 3750}},\n    {\"rule_id\": \"R7\", \"actions\": {\"最終料金\": 3825}},\n    {\"rule_id\": \"R8\", \"actions\": {\"最終料金\": 4250}},\n    {\"rule_id\": \"R9\", \"actions\": {\"最終料金\": 3100}},\n    {\"rule_id\": \"R10\", \"actions\": {\"最終料金\": 3500}},\n    {\"rule_id\": \"R11\", \"actions\": {\"最終料金\": 3600}},\n    {\"rule_id\": \"R12\", \"actions\": {\"最終料金\": 4000}},\n    {\"rule_id\": \"R13\", \"actions\": {\"最終料金\": 4000}},\n    {\"rule_id\": \"R14\", \"actions\": {\"最終料金\": 4500}},\n    {\"rule_id\": \"R15\", \"actions\": {\"最終料金\": 4500}},\n    {\"rule_id\": \"R16\", \"actions\": {\"最終料金\": 5000}}\n  ]\n}",
+      "validated_results": {
+        "R1": {
+          "最終料金": "適用不可"
+        },
+        "R2": {
+          "最終料金": "適用不可"
+        },
+        "R3": {
+          "最終料金": "適用不可"
+        },
+        "R4": {
+          "最終料金": "適用不可"
+        },
+        "R5": {
+          "最終料金": 3325
+        },
+        "R6": {
+          "最終料金": 3750
+        },
+        "R7": {
+          "最終料金": 3825
+        },
+        "R8": {
+          "最終料金": 4250
+        },
+        "R9": {
+          "最終料金": 3100
+        },
+        "R10": {
+          "最終料金": 3500
+        },
+        "R11": {
+          "最終料金": 3600
+        },
+        "R12": {
+          "最終料金": 4000
+        },
+        "R13": {
+          "最終料金": 4000
+        },
+        "R14": {
+          "最終料金": 4500
+        },
+        "R15": {
+          "最終料金": 4500
+        },
+        "R16": {
+          "最終料金": 5000
+        }
+      },
+      "raw_results": {
+        "R1": {
+          "最終料金": "不"
+        },
+        "R2": {
+          "最終料金": "不"
+        },
+        "R3": {
+          "最終料金": "不"
+        },
+        "R4": {
+          "最終料金": "不"
+        },
+        "R5": {
+          "最終料金": 3325
+        },
+        "R6": {
+          "最終料金": 3750
+        },
+        "R7": {
+          "最終料金": 3825
+        },
+        "R8": {
+          "最終料金": 4250
+        },
+        "R9": {
+          "最終料金": 3100
+        },
+        "R10": {
+          "最終料金": 3500
+        },
+        "R11": {
+          "最終料金": 3600
+        },
+        "R12": {
+          "最終料金": 4000
+        },
+        "R13": {
+          "最終料金": 4000
+        },
+        "R14": {
+          "最終料金": 4500
+        },
+        "R15": {
+          "最終料金": 4500
+        },
+        "R16": {
+          "最終料金": 5000
+        }
+      },
+      "validation_errors": [],
+      "validation_warnings": [],
+      "batches": [
+        {
+          "index": 1,
+          "rule_ids": [
+            "R1",
+            "R2",
+            "R3",
+            "R4",
+            "R5",
+            "R6",
+            "R7",
+            "R8",
+            "R9",
+            "R10",
+            "R11",
+            "R12",
+            "R13",
+            "R14",
+            "R15",
+            "R16"
+          ],
+          "status": "ok",
+          "elapsed_sec": 7.18,
+          "prompt_tokens": 2089,
+          "completion_tokens": 906,
+          "total_tokens": 2995,
+          "reasoning_tokens": 427,
+          "finish_reason": "stop",
+          "reused_from_cache": false,
+          "api_error": "",
+          "validation_errors": [],
+          "validation_warnings": [],
+          "raw_response": "{\n  \"results\": [\n    {\"rule_id\": \"R1\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R2\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R3\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R4\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R5\", \"actions\": {\"最終料金\": 3325}},\n    {\"rule_id\": \"R6\", \"actions\": {\"最終料金\": 3750}},\n    {\"rule_id\": \"R7\", \"actions\": {\"最終料金\": 3825}},\n    {\"rule_id\": \"R8\", \"actions\": {\"最終料金\": 4250}},\n    {\"rule_id\": \"R9\", \"actions\": {\"最終料金\": 3100}},\n    {\"rule_id\": \"R10\", \"actions\": {\"最終料金\": 3500}},\n    {\"rule_id\": \"R11\", \"actions\": {\"最終料金\": 3600}},\n    {\"rule_id\": \"R12\", \"actions\": {\"最終料金\": 4000}},\n    {\"rule_id\": \"R13\", \"actions\": {\"最終料金\": 4000}},\n    {\"rule_id\": \"R14\", \"actions\": {\"最終料金\": 4500}},\n    {\"rule_id\": \"R15\", \"actions\": {\"最終料金\": 4500}},\n    {\"rule_id\": \"R16\", \"actions\": {\"最終料金\": 5000}}\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "model_id": "google/gemini-3.8-flash",
+      "model_name": "Google: Gemini 3.8 Flash",
+      "method": "common_framework",
+      "status": "ok",
+      "error_kind": "",
+      "elapsed_sec": 25.49,
+      "prompt_tokens": 1451,
+      "completion_tokens": 3229,
+      "total_tokens": 4680,
+      "reasoning_tokens": 2621,
+      "finish_reason": "stop",
+      "reused_from_cache": false,
+      "output_file": "google_gemini-3.8-flash.md",
+      "content": "| 区分 | 記述 | R1 | R2 | R3 | R4 | R5 | R6 | R7 | R8 | R9 | R10 | R11 | R12 | R13 | R14 | R15 | R16 |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| 条件部 | 来場人数が1人である | Y | Y | Y | Y | Y | Y | Y | Y | N | N | N | N | N | N | N | N |\n| 条件部 | 来場人数が10人以上である | Y | Y | Y | Y | N | N | N | N | Y | Y | Y | Y | N | N | N | N |\n| 条件部 | 来場した団体が全員学生である | Y | Y | N | N | Y | Y | N | N | Y | Y | N | N | Y | Y | N | N |\n| 条件部 | 午前9時までに来場した | Y | N | Y | N | Y | N | Y | N | Y | N | Y | N | Y | N | Y | N |\n| 動作部 | 最終料金 | 適用不可 | 適用不可 | 適用不可 | 適用不可 | 3250 | 3750 | 3750 | 4250 | 3000 | 3500 | 3500 | 4000 | 4000 | 4500 | 4500 | 5000 |\n",
+      "error": "",
+      "raw_response": "```json\n{\n  \"results\": [\n    {\n      \"rule_id\": \"R1\",\n      \"actions\": {\n        \"最終料金\": \"不\"\n      }\n    },\n    {\n      \"rule_id\": \"R2\",\n      \"actions\": {\n        \"最終料金\": \"不\"\n      }\n    },\n    {\n      \"rule_id\": \"R3\",\n      \"actions\": {\n        \"最終料金\": \"不\"\n      }\n    },\n    {\n      \"rule_id\": \"R4\",\n      \"actions\": {\n        \"最終料金\": \"不\"\n      }\n    },\n    {\n      \"rule_id\": \"R5\",\n      \"actions\": {\n        \"最終料金\": 3250\n      }\n    },\n    {\n      \"rule_id\": \"R6\",\n      \"actions\": {\n        \"最終料金\": 3750\n      }\n    },\n    {\n      \"rule_id\": \"R7\",\n      \"actions\": {\n        \"最終料金\": 3750\n      }\n    },\n    {\n      \"rule_id\": \"R8\",\n      \"actions\": {\n        \"最終料金\": 4250\n      }\n    },\n    {\n      \"rule_id\": \"R9\",\n      \"actions\": {\n        \"最終料金\": 3000\n      }\n    },\n    {\n      \"rule_id\": \"R10\",\n      \"actions\": {\n        \"最終料金\": 3500\n      }\n    },\n    {\n      \"rule_id\": \"R11\",\n      \"actions\": {\n        \"最終料金\": 3500\n      }\n    },\n    {\n      \"rule_id\": \"R12\",\n      \"actions\": {\n        \"最終料金\": 4000\n      }\n    },\n    {\n      \"rule_id\": \"R13\",\n      \"actions\": {\n        \"最終料金\": 4000\n      }\n    },\n    {\n      \"rule_id\": \"R14\",\n      \"actions\": {\n        \"最終料金\": 4500\n      }\n    },\n    {\n      \"rule_id\": \"R15\",\n      \"actions\": {\n        \"最終料金\": 4500\n      }\n    },\n    {\n      \"rule_id\": \"R16\",\n      \"actions\": {\n        \"最終料金\": 5000\n      }\n    }\n  ]\n}\n```",
+      "validated_results": {
+        "R1": {
+          "最終料金": "適用不可"
+        },
+        "R2": {
+          "最終料金": "適用不可"
+        },
+        "R3": {
+          "最終料金": "適用不可"
+        },
+        "R4": {
+          "最終料金": "適用不可"
+        },
+        "R5": {
+          "最終料金": 3250
+        },
+        "R6": {
+          "最終料金": 3750
+        },
+        "R7": {
+          "最終料金": 3750
+        },
+        "R8": {
+          "最終料金": 4250
+        },
+        "R9": {
+          "最終料金": 3000
+        },
+        "R10": {
+          "最終料金": 3500
+        },
+        "R11": {
+          "最終料金": 3500
+        },
+        "R12": {
+          "最終料金": 4000
+        },
+        "R13": {
+          "最終料金": 4000
+        },
+        "R14": {
+          "最終料金": 4500
+        },
+        "R15": {
+          "最終料金": 4500
+        },
+        "R16": {
+          "最終料金": 5000
+        }
+      },
+      "raw_results": {
+        "R1": {
+          "最終料金": "不"
+        },
+        "R2": {
+          "最終料金": "不"
+        },
+        "R3": {
+          "最終料金": "不"
+        },
+        "R4": {
+          "最終料金": "不"
+        },
+        "R5": {
+          "最終料金": 3250
+        },
+        "R6": {
+          "最終料金": 3750
+        },
+        "R7": {
+          "最終料金": 3750
+        },
+        "R8": {
+          "最終料金": 4250
+        },
+        "R9": {
+          "最終料金": 3000
+        },
+        "R10": {
+          "最終料金": 3500
+        },
+        "R11": {
+          "最終料金": 3500
+        },
+        "R12": {
+          "最終料金": 4000
+        },
+        "R13": {
+          "最終料金": 4000
+        },
+        "R14": {
+          "最終料金": 4500
+        },
+        "R15": {
+          "最終料金": 4500
+        },
+        "R16": {
+          "最終料金": 5000
+        }
+      },
+      "validation_errors": [],
+      "validation_warnings": [],
+      "batches": [
+        {
+          "index": 1,
+          "rule_ids": [
+            "R1",
+            "R2",
+            "R3",
+            "R4",
+            "R5",
+            "R6",
+            "R7",
+            "R8",
+            "R9",
+            "R10",
+            "R11",
+            "R12",
+            "R13",
+            "R14",
+            "R15",
+            "R16"
+          ],
+          "status": "ok",
+          "elapsed_sec": 25.49,
+          "prompt_tokens": 1451,
+          "completion_tokens": 3229,
+          "total_tokens": 4680,
+          "reasoning_tokens": 2621,
+          "finish_reason": "stop",
+          "reused_from_cache": false,
+          "api_error": "",
+          "validation_errors": [],
+          "validation_warnings": [],
+          "raw_response": "```json\n{\n  \"results\": [\n    {\n      \"rule_id\": \"R1\",\n      \"actions\": {\n        \"最終料金\": \"不\"\n      }\n    },\n    {\n      \"rule_id\": \"R2\",\n      \"actions\": {\n        \"最終料金\": \"不\"\n      }\n    },\n    {\n      \"rule_id\": \"R3\",\n      \"actions\": {\n        \"最終料金\": \"不\"\n      }\n    },\n    {\n      \"rule_id\": \"R4\",\n      \"actions\": {\n        \"最終料金\": \"不\"\n      }\n    },\n    {\n      \"rule_id\": \"R5\",\n      \"actions\": {\n        \"最終料金\": 3250\n      }\n    },\n    {\n      \"rule_id\": \"R6\",\n      \"actions\": {\n        \"最終料金\": 3750\n      }\n    },\n    {\n      \"rule_id\": \"R7\",\n      \"actions\": {\n        \"最終料金\": 3750\n      }\n    },\n    {\n      \"rule_id\": \"R8\",\n      \"actions\": {\n        \"最終料金\": 4250\n      }\n    },\n    {\n      \"rule_id\": \"R9\",\n      \"actions\": {\n        \"最終料金\": 3000\n      }\n    },\n    {\n      \"rule_id\": \"R10\",\n      \"actions\": {\n        \"最終料金\": 3500\n      }\n    },\n    {\n      \"rule_id\": \"R11\",\n      \"actions\": {\n        \"最終料金\": 3500\n      }\n    },\n    {\n      \"rule_id\": \"R12\",\n      \"actions\": {\n        \"最終料金\": 4000\n      }\n    },\n    {\n      \"rule_id\": \"R13\",\n      \"actions\": {\n        \"最終料金\": 4000\n      }\n    },\n    {\n      \"rule_id\": \"R14\",\n      \"actions\": {\n        \"最終料金\": 4500\n      }\n    },\n    {\n      \"rule_id\": \"R15\",\n      \"actions\": {\n        \"最終料金\": 4500\n      }\n    },\n    {\n      \"rule_id\": \"R16\",\n      \"actions\": {\n        \"最終料金\": 5000\n      }\n    }\n  ]\n}\n```"
+        }
+      ]
+    },
+    {
+      "model_id": "openai/gpt-6.1-terra",
+      "model_name": "OpenAI: GPT-6.1 Terra",
+      "method": "common_framework",
+      "status": "ok",
+      "error_kind": "",
+      "elapsed_sec": 7.13,
+      "prompt_tokens": 1677,
+      "completion_tokens": 438,
+      "total_tokens": 2115,
+      "reasoning_tokens": 91,
+      "finish_reason": "stop",
+      "reused_from_cache": false,
+      "output_file": "openai_gpt-6.1-terra.md",
+      "content": "| 区分 | 記述 | R1 | R2 | R3 | R4 | R5 | R6 | R7 | R8 | R9 | R10 | R11 | R12 | R13 | R14 | R15 | R16 |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| 条件部 | 来場人数が1人である | Y | Y | Y | Y | Y | Y | Y | Y | N | N | N | N | N | N | N | N |\n| 条件部 | 来場人数が10人以上である | Y | Y | Y | Y | N | N | N | N | Y | Y | Y | Y | N | N | N | N |\n| 条件部 | 来場した団体が全員学生である | Y | Y | N | N | Y | Y | N | N | Y | Y | N | N | Y | Y | N | N |\n| 条件部 | 午前9時までに来場した | Y | N | Y | N | Y | N | Y | N | Y | N | Y | N | Y | N | Y | N |\n| 動作部 | 最終料金 | 適用不可 | 適用不可 | 適用不可 | 適用不可 | 3325 | 3750 | 3825 | 4250 | 3100 | 3500 | 3600 | 4000 | 4000 | 4500 | 4500 | 5000 |\n",
+      "error": "",
+      "raw_response": "{\n  \"results\": [\n    {\"rule_id\": \"R1\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R2\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R3\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R4\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R5\", \"actions\": {\"最終料金\": 3325}},\n    {\"rule_id\": \"R6\", \"actions\": {\"最終料金\": 3750}},\n    {\"rule_id\": \"R7\", \"actions\": {\"最終料金\": 3825}},\n    {\"rule_id\": \"R8\", \"actions\": {\"最終料金\": 4250}},\n    {\"rule_id\": \"R9\", \"actions\": {\"最終料金\": 3100}},\n    {\"rule_id\": \"R10\", \"actions\": {\"最終料金\": 3500}},\n    {\"rule_id\": \"R11\", \"actions\": {\"最終料金\": 3600}},\n    {\"rule_id\": \"R12\", \"actions\": {\"最終料金\": 4000}},\n    {\"rule_id\": \"R13\", \"actions\": {\"最終料金\": 4000}},\n    {\"rule_id\": \"R14\", \"actions\": {\"最終料金\": 4500}},\n    {\"rule_id\": \"R15\", \"actions\": {\"最終料金\": 4500}},\n    {\"rule_id\": \"R16\", \"actions\": {\"最終料金\": 5000}}\n  ]\n}",
+      "validated_results": {
+        "R1": {
+          "最終料金": "適用不可"
+        },
+        "R2": {
+          "最終料金": "適用不可"
+        },
+        "R3": {
+          "最終料金": "適用不可"
+        },
+        "R4": {
+          "最終料金": "適用不可"
+        },
+        "R5": {
+          "最終料金": 3325
+        },
+        "R6": {
+          "最終料金": 3750
+        },
+        "R7": {
+          "最終料金": 3825
+        },
+        "R8": {
+          "最終料金": 4250
+        },
+        "R9": {
+          "最終料金": 3100
+        },
+        "R10": {
+          "最終料金": 3500
+        },
+        "R11": {
+          "最終料金": 3600
+        },
+        "R12": {
+          "最終料金": 4000
+        },
+        "R13": {
+          "最終料金": 4000
+        },
+        "R14": {
+          "最終料金": 4500
+        },
+        "R15": {
+          "最終料金": 4500
+        },
+        "R16": {
+          "最終料金": 5000
+        }
+      },
+      "raw_results": {
+        "R1": {
+          "最終料金": "不"
+        },
+        "R2": {
+          "最終料金": "不"
+        },
+        "R3": {
+          "最終料金": "不"
+        },
+        "R4": {
+          "最終料金": "不"
+        },
+        "R5": {
+          "最終料金": 3325
+        },
+        "R6": {
+          "最終料金": 3750
+        },
+        "R7": {
+          "最終料金": 3825
+        },
+        "R8": {
+          "最終料金": 4250
+        },
+        "R9": {
+          "最終料金": 3100
+        },
+        "R10": {
+          "最終料金": 3500
+        },
+        "R11": {
+          "最終料金": 3600
+        },
+        "R12": {
+          "最終料金": 4000
+        },
+        "R13": {
+          "最終料金": 4000
+        },
+        "R14": {
+          "最終料金": 4500
+        },
+        "R15": {
+          "最終料金": 4500
+        },
+        "R16": {
+          "最終料金": 5000
+        }
+      },
+      "validation_errors": [],
+      "validation_warnings": [],
+      "batches": [
+        {
+          "index": 1,
+          "rule_ids": [
+            "R1",
+            "R2",
+            "R3",
+            "R4",
+            "R5",
+            "R6",
+            "R7",
+            "R8",
+            "R9",
+            "R10",
+            "R11",
+            "R12",
+            "R13",
+            "R14",
+            "R15",
+            "R16"
+          ],
+          "status": "ok",
+          "elapsed_sec": 7.13,
+          "prompt_tokens": 1677,
+          "completion_tokens": 438,
+          "total_tokens": 2115,
+          "reasoning_tokens": 91,
+          "finish_reason": "stop",
+          "reused_from_cache": false,
+          "api_error": "",
+          "validation_errors": [],
+          "validation_warnings": [],
+          "raw_response": "{\n  \"results\": [\n    {\"rule_id\": \"R1\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R2\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R3\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R4\", \"actions\": {\"最終料金\": \"不\"}},\n    {\"rule_id\": \"R5\", \"actions\": {\"最終料金\": 3325}},\n    {\"rule_id\": \"R6\", \"actions\": {\"最終料金\": 3750}},\n    {\"rule_id\": \"R7\", \"actions\": {\"最終料金\": 3825}},\n    {\"rule_id\": \"R8\", \"actions\": {\"最終料金\": 4250}},\n    {\"rule_id\": \"R9\", \"actions\": {\"最終料金\": 3100}},\n    {\"rule_id\": \"R10\", \"actions\": {\"最終料金\": 3500}},\n    {\"rule_id\": \"R11\", \"actions\": {\"最終料金\": 3600}},\n    {\"rule_id\": \"R12\", \"actions\": {\"最終料金\": 4000}},\n    {\"rule_id\": \"R13\", \"actions\": {\"最終料金\": 4000}},\n    {\"rule_id\": \"R14\", \"actions\": {\"最終料金\": 4500}},\n    {\"rule_id\": \"R15\", \"actions\": {\"最終料金\": 4500}},\n    {\"rule_id\": \"R16\", \"actions\": {\"最終料金\": 5000}}\n  ]\n}"
+        }
+      ]
+    }
+  ],
+  "output_dir": "C:\\Users\\yousu\\research\\tool\\tool\\outputs\\batch_20261210_131104_共通DT\\01_テーマパーク_変数追加版_あり_20261210_131104"
+}
